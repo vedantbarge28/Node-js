@@ -1,32 +1,94 @@
-name: node js docker ci pipeline
+name: Node.js CI Pipeline
 
 on:
   push:
     branches:
       - master
 
+# GitHub OIDC permissions
+permissions:
+  id-token: write
+  contents: read
+
 jobs:
   build:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Checkout repository
+
+      # Step 1: Get GitHub Code
+      - name: Checkout Code
         uses: actions/checkout@v4
 
-      - name: Setup node js
+      # Step 2: Setup Node.js
+      - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
-      - name: Install dependencies
+      # Step 3: Install Dependencies
+      - name: Install Dependencies
+      # Install Dependencies
         run: npm ci
 
-      - name: Run tests
-        run: npm test
+      # Step 4: Run Tests
+      - name: Run Tests
+        run: npm test --if-present
 
-      - name: Build docker image
+      # Step 5: Build Application
+      - name: Build Application
+        run: npm run build --if-present
+
+      # Step 6: Build Docker Image
+      - name: Build Docker Image
         run: |
-          docker build -t node-ci:${{ github.sha }} .
+          docker build -t myapp:${{ github.sha }} .
 
-      - name: Check docker images
-        run: docker images
+      # Step 7: Debug OIDC Token Claims
+      - name: Debug OIDC Claims
+        env:
+          ACTIONS_ID_TOKEN_REQUEST_URL: ${{ env.ACTIONS_ID_TOKEN_REQUEST_URL }}
+          ACTIONS_ID_TOKEN_REQUEST_TOKEN: ${{ env.ACTIONS_ID_TOKEN_REQUEST_TOKEN }}
+        run: |
+          RESPONSE=$(curl -sS \
+            -H "Authorization: bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" \
+            "${ACTIONS_ID_TOKEN_REQUEST_URL}&audience=sts.amazonaws.com")
+
+          export TOKEN_RESPONSE="$RESPONSE"
+
+          python3 - <<'PY'
+          import os, json, base64
+
+          response = json.loads(os.environ["TOKEN_RESPONSE"])
+          token = response["value"]
+          payload = token.split(".")[1]
+          payload += "=" * (-len(payload) % 4)
+          claims = json.loads(base64.urlsafe_b64decode(payload))
+
+          print("Issuer:", claims.get("iss"))
+          print("Audience:", claims.get("aud"))
+          print("Subject:", claims.get("sub"))
+          PY
+
+      # Step 8: Configure AWS Credentials
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: ap-southeast-2
+
+      # Step 9: Login to AWS ECR
+      - name: Login to Amazon ECR
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # Step 10: Tag Docker Image
+      - name: Tag Docker Image
+        run: |
+          docker tag myapp:${{ github.sha }} \
+          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/Node-js:${{ github.sha }}
+
+      # Step 11: Push Docker Image to ECR
+      - name: Push Docker Image
+        run: |
+          docker push \
+          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/Node-js:${{ github.sha }}
