@@ -28,7 +28,7 @@ jobs:
 
       # Step 3: Install Dependencies
       - name: Install Dependencies
-      # Install Dependencies
+        # Install Dependencies
         run: npm ci
 
       # Step 4: Run Tests
@@ -85,10 +85,10 @@ jobs:
       - name: Tag Docker Image
         run: |
           docker tag myapp:${{ github.sha }} \
-          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/Node-js:${{ github.sha }}
+          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/node-js:${{ github.sha }}
 
       # Step 11: Push Docker Image to ECR
       - name: Push Docker Image
         run: |
           docker push \
-          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/Node-js:${{ github.sha }}
+          570468867907.dkr.ecr.ap-southeast-2.amazonaws.com/node-js:${{ github.sha }}
